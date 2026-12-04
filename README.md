@@ -22,7 +22,7 @@
 
 两个项目共同形成了一条制作原则——**每次修改都回到实际画面和声音验证，同时检查相邻镜头与全片同类问题。**
 
-案例细节见 [古罗马制作与返工经验](references/roman-lessons.md) 和 [参考成片与样片验收](references/reference-quality.md)。
+案例细节见 [制作与返工案例](references/production-lessons.md) 和 [参考成片与样片验收](references/reference-quality.md)。
 
 ## 核心能力
 
@@ -152,7 +152,7 @@ python scripts/contact_sheet.py project.json final.mp4 review/
 | [分镜、素材和音频](references/production.md) | 人物、地图、分层运镜、字幕、配乐与调色 |
 | [参考成片与样片验收](references/reference-quality.md) | 从已认可作品提取标准并验证样片 |
 | [验收与发布](references/delivery.md) | 渲染、回归检查、工程打包和平台物料 |
-| [古罗马制作与返工经验](references/roman-lessons.md) | 罗马片实际问题、原因及修复后的检查方式 |
+| [制作与返工案例](references/production-lessons.md) | 叙事、人物、地图、字幕、运镜、声音与调色的案例及复查方式 |
 | [Codex界面元数据](agents/openai.yaml) | 技能显示信息与调用示例 |
 
 ## English overview
