@@ -28,3 +28,5 @@ description: 制作、修订或验收有解说的中长篇纪录式视频，适�
 按工程需要导出检查清单，运行 scripts/check_project.py。需要逐镜图片时运行 scripts/contact_sheet.py，再实际审阅。自动检查结果、实播和历史核查分别记录覆盖范围。
 
 具体作品的故障与修复过程可按需查阅 [制作案例](references/production-lessons.md)，项目参数以当次约定为准。
+
+用户认可过既有旁白时，先读取 [已确认的旁白预设](references/narration-preset.md)，复用参考音频和项目已锁定的生成配置，再用短试音确认一致性。
