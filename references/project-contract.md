@@ -42,3 +42,19 @@ shots 必填，至少一镜。asset、scene、era、introduces 按工程可用�
 `python scripts/contact_sheet.py project.json final.mp4 review/` 对每镜首、中、末抽帧，并提供右上角放大图。需要 Python 3.10+、FFmpeg、Pillow。字幕切点还需另按语音时间检查前后相邻帧。此工具只生成核对图，图片内容需实际审阅。
 
 素材检查按文件路径及SHA-256内容哈希列出重复候选，能识别内容相同但改名的文件。重新编码、裁切或风格相似的画面需要视觉比对；当前脚本未实现感知相似度、标签碰撞或人物遮挡检测。
+
+## 可选扩展字段
+
+- minimum_intro_seconds 为全局最短阅读秒数，人物条目可同名覆盖。人物 introductions 数组登记真实显示区间，每项含 start 和 end，需落在对应 introduces 镜头内。缺少区间时报告待核对，不按整镜时长推断身份卡时长。
+- chapters 数组使用 start、end，登记后检查从0到全片结束的连续覆盖。
+- 镜头 scene、era、grade、motion 使用字符串。相邻同 scene 的 era 或 grade 变化进入人工复查列表，motion 保存轨迹引用供实播核对。
+- people 省略时，镜头 introduces 保留但人物覆盖报告为未检查。台账存在时，未知人物ID作为错误。
+- --content-hash 显式启用内容查重，默认只检查同路径重复，避免每次读取全部视频资产。
+
+精确抽帧命令
+
+```bash
+python scripts/contact_sheet.py project.json final.mp4 review/ --mode all --region 0.66 0 1 0.16
+```
+
+mode 为 shots、boundaries 或 all。boundaries 覆盖字幕开始结束、镜头及停留切点的前一帧、当前帧与后一帧。region 为归一化的左、上、右、下坐标。图像保持比例，index.json 记录每图的确切帧号。工具先核对帧率及可用帧数，再从头解码按帧号选择；可变帧率素材应先生成恒定帧率检查母版。长片可按受影响片段导出使用本地帧号的清单和母版，记录全片偏移。

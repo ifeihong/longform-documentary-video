@@ -3,10 +3,55 @@ import argparse
 from collections import defaultdict
 import hashlib
 import json
+import math
 from pathlib import Path
 
 
-def check(data, root):
+def validate(data):
+    errors = []
+    if not isinstance(data, dict):
+        return ["manifest must be an object"]
+    for field, default in (("fps", 0), ("minimum_seconds", 0), ("minimum_intro_seconds", 0)):
+        value = data.get(field, default)
+        if type(value) not in (int, float) or not math.isfinite(value) or value < 0 or (field == "fps" and value == 0):
+            errors.append(f"{field}: invalid finite number")
+    total = data.get("total_frames")
+    if type(total) is not int or total <= 0:
+        errors.append("total_frames must be a positive integer")
+    for field in ("shots", "captions", "people", "chapters"):
+        items = data.get(field, [])
+        if not isinstance(items, list):
+            errors.append(f"{field} must be an array")
+            continue
+        for index, item in enumerate(items):
+            if not isinstance(item, dict):
+                errors.append(f"{field}[{index}] must be an object")
+                continue
+            if field in ("shots", "captions", "chapters"):
+                a, b = item.get("start"), item.get("end")
+                if type(a) is not int or type(b) is not int or type(total) is not int or not 0 <= a < b <= total:
+                    errors.append(f"{field}[{index}]: invalid interval")
+            if field in ("shots", "people"):
+                key = item.get("id", str(index) if field == "shots" else None)
+                if not isinstance(key, str) or not key:
+                    errors.append(f"{field}[{index}]: id must be a nonempty string")
+            if field == "shots":
+                for key in ("introduces",):
+                    values = item.get(key, [])
+                    if not isinstance(values, list) or any(not isinstance(v, str) for v in values):
+                        errors.append(f"shot {index}: {key} must be an array of strings")
+                for key in ("asset", "scene", "era", "grade", "motion"):
+                    if key in item and not isinstance(item[key], str):
+                        errors.append(f"shot {index}: {key} must be a string")
+            if field == "people" and "important" in item and type(item["important"]) is not bool:
+                errors.append(f"person {index}: important must be boolean")
+    return errors
+
+
+def check(data, root, content_hash=False):
+    invalid = validate(data)
+    if invalid:
+        return {"errors": invalid, "review": []}
     errors, review = [], []
     fps = data.get("fps", 0)
     total = data.get("total_frames", 0)
@@ -43,7 +88,7 @@ def check(data, root):
                 errors.append(f"{key}: missing asset {asset}")
             use = (key, shot.get("scene"), shot.get("era"))
             assets[str(path)].append(use)
-            if path.is_file():
+            if content_hash and path.is_file():
                 if path not in fingerprints:
                     digest = hashlib.sha256()
                     with path.open("rb") as stream:
@@ -76,9 +121,48 @@ def check(data, root):
                     errors.append(f"{key}: missing {field}")
             if key not in introduced:
                 errors.append(f"{key}: no introduction shot")
-    unknown = introduced - people_ids
+    unknown = introduced - people_ids if "people" in data else set()
     if unknown:
         errors.append(f"unknown introduced people {sorted(unknown)}")
+    for person in data.get("people", []):
+        threshold = person.get("minimum_intro_seconds", data.get("minimum_intro_seconds", 0))
+        if type(threshold) not in (int, float) or not math.isfinite(threshold) or threshold < 0:
+            errors.append(f"{person['id']}: invalid minimum_intro_seconds")
+            continue
+        intervals = person.get("introductions", [])
+        if not isinstance(intervals, list):
+            errors.append(f"{person['id']}: introductions must be an array")
+            continue
+        if threshold and not intervals:
+            review.append({"person": person["id"], "reason": "introduction duration not recorded"})
+        for interval in intervals:
+            if not isinstance(interval, dict):
+                errors.append(f"{person['id']}: invalid introduction")
+                continue
+            a, b = interval.get("start"), interval.get("end")
+            if type(a) is not int or type(b) is not int or not 0 <= a < b <= total:
+                errors.append(f"{person['id']}: invalid introduction interval")
+            elif not any(person["id"] in shot.get("introduces", []) and shot["start"] <= a < b <= shot["end"] for shot in shots):
+                errors.append(f"{person['id']}: introduction outside associated shot")
+            elif (b-a)/fps < threshold:
+                errors.append(f"{person['id']}: introduction below minimum duration")
+    chapter_end = 0
+    for chapter in data.get("chapters", []):
+        a, b = chapter.get("start"), chapter.get("end")
+        if type(a) is not int or type(b) is not int or not 0 <= a < b <= total:
+            errors.append("invalid chapter interval")
+            continue
+        if a != chapter_end:
+            errors.append("chapter gap or overlap")
+        chapter_end = b
+    if data.get("chapters") and chapter_end != total:
+        errors.append("chapters do not cover full duration")
+    for previous, current in zip(shots, shots[1:]):
+        if previous.get("scene") and previous.get("scene") == current.get("scene"):
+            for field in ("era", "grade"):
+                if previous.get(field) and current.get(field) and previous[field] != current[field]:
+                    review.append({"shots": [previous.get("id"), current.get("id")],
+                                   "reason": f"continuous scene changes {field}"})
     for asset, uses in assets.items():
         if len(uses) > 1:
             review.append({"asset": asset, "uses": uses, "reason": "review repeated source and era continuity"})
@@ -90,6 +174,7 @@ def check(data, root):
             "coverage": {"shots": len(shots), "captions": len(data.get("captions", [])),
                          "people": len(people_ids)},
             "not_checked": [k for k in ("captions", "people") if k not in data] +
+            (["content hash"] if not content_hash else []) +
             ["historical accuracy", "visual composition", "motion and audio playback",
              "perceptual similarity", "map label collisions", "character occlusion"]}
 
@@ -98,9 +183,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--content-hash", action="store_true", help="read assets to detect identical content")
     args = parser.parse_args()
-    data = json.loads(args.manifest.read_text(encoding="utf-8-sig"))
-    report = check(data, args.manifest.resolve().parent)
+    try:
+        data = json.loads(args.manifest.read_text(encoding="utf-8-sig"))
+        report = check(data, args.manifest.resolve().parent, args.content_hash)
+    except (OSError, ValueError) as exc:
+        report = {"errors": [str(exc)], "review": []}
     text = json.dumps(report, ensure_ascii=False, indent=2)
     if args.output:
         args.output.write_text(text + "\n", encoding="utf8")

@@ -106,18 +106,18 @@
 仓库附带两个本地 Python 工具。先将工程时间线导出为 UTF-8 JSON 检查清单，字段与完整示例见 [项目约定与检查数据](references/project-contract.md)。
 
 ```bash
-python scripts/check_project.py project.json --output report.json
-python scripts/contact_sheet.py project.json final.mp4 review/
+python scripts/check_project.py project.json --output report.json --content-hash
+python scripts/contact_sheet.py project.json final.mp4 review/ --mode all
 ```
 
 | 工具 | 用途 | 依赖 |
 | --- | --- | --- |
 | `check_project.py` | 镜头连续性、字幕重叠、最低片长、素材存在、人物字段与介绍覆盖，同路径及同内容重复素材候选 | Python 3.10+ 标准库 |
-| `contact_sheet.py` | 每镜首、中、末合成图及右上角放大区域 | Python 3.10+、Pillow、命令行 FFmpeg |
+| `contact_sheet.py` | 精确帧号的首中末、字幕和镜头切点合成图，可配置放大区域 | Python 3.10+、Pillow、命令行 FFmpeg |
 
 规则正文统一适用于不同题材。画幅、片长、人物是否固定和角标位置通过项目约定配置，两部编年史的具体问题保留在案例参考。
 
-结构检查发现确定错误时返回退出码1。内容哈希可识别改名后的同一文件，重新编码、裁切和相似构图仍需视觉复核。核对图用于检查人物位置、重复文字和运动前后变化。史实、地图合理性、运动舒适度和声音听感继续通过来源核查与实际播放判断。
+结构检查发现确定错误时返回退出码1。使用 --content-hash 开启内容查重，可识别改名后的同一文件，重新编码、裁切和相似构图仍需视觉复核。核对图用于检查人物位置、重复文字和运动前后变化。史实、地图合理性、运动舒适度和声音听感继续通过来源核查与实际播放判断。
 
 实际生图、配音和渲染使用项目可用的工具，可沿用现有编辑器、FFmpeg 或 Remotion。相关生成服务可能需要配置凭据和付费配额。
 
@@ -162,3 +162,5 @@ python scripts/contact_sheet.py project.json final.mp4 review/
 It supports historical storytelling, chapter planning, character identity and continuity, animated territorial maps, layered camera movement, narration alignment, subtitles, cinematic color grading, story-driven music, editable project delivery and video quality assurance.
 
 The repository includes production guidelines, lessons from real revisions, a timeline and character coverage validator, and a frame contact-sheet generator. Project requirements determine the runtime, visual style, tools and deliverables.
+
+工具回归验证可运行 python -B -m unittest discover -s tests -v。抽帧保持原画面比例，支持自定义区域，并输出帧号索引；检查覆盖与人工复核方式见项目数据及验收规范。
