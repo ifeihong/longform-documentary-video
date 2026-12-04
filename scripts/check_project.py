@@ -1,6 +1,7 @@
 """Validate a documentary review manifest. Python 3.10+, standard library only."""
 import argparse
 from collections import defaultdict
+import hashlib
 import json
 from pathlib import Path
 
@@ -20,6 +21,8 @@ def check(data, root):
     seen = set()
     assets = defaultdict(list)
     introduced = set()
+    content = defaultdict(list)
+    fingerprints = {}
     for i, shot in enumerate(shots):
         key = shot.get("id", str(i))
         if key in seen:
@@ -38,7 +41,16 @@ def check(data, root):
             path = (root / asset).resolve()
             if not path.is_file():
                 errors.append(f"{key}: missing asset {asset}")
-            assets[str(path)].append((key, shot.get("scene"), shot.get("era")))
+            use = (key, shot.get("scene"), shot.get("era"))
+            assets[str(path)].append(use)
+            if path.is_file():
+                if path not in fingerprints:
+                    digest = hashlib.sha256()
+                    with path.open("rb") as stream:
+                        for block in iter(lambda: stream.read(1024 * 1024), b""):
+                            digest.update(block)
+                    fingerprints[path] = digest.hexdigest()
+                content[fingerprints[path]].append((str(path), use))
     if cursor != total:
         errors.append(f"shots end at {cursor}, expected {total}")
     if total / fps < data.get("minimum_seconds", 0):
@@ -70,11 +82,16 @@ def check(data, root):
     for asset, uses in assets.items():
         if len(uses) > 1:
             review.append({"asset": asset, "uses": uses, "reason": "review repeated source and era continuity"})
+    for digest, uses in content.items():
+        if len({path for path, _ in uses}) > 1:
+            review.append({"sha256": digest, "uses": uses,
+                           "reason": "identical content under different paths"})
     return {"errors": errors, "review": review,
             "coverage": {"shots": len(shots), "captions": len(data.get("captions", [])),
                          "people": len(people_ids)},
             "not_checked": [k for k in ("captions", "people") if k not in data] +
-            ["historical accuracy", "visual composition", "motion and audio playback"]}
+            ["historical accuracy", "visual composition", "motion and audio playback",
+             "perceptual similarity", "map label collisions", "character occlusion"]}
 
 
 def main():
